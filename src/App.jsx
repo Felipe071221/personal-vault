@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CATEGORIES, loadItems } from './data/items'
+import {
+  CATEGORIES,
+  buildItemFromForm,
+  emptyForm,
+  formFromItem,
+  loadItems,
+  saveItems,
+} from './data/items'
 import { Icon } from './components/Icons'
 import './styles.css'
 
@@ -12,13 +19,20 @@ const CATEGORY_ICONS = {
 }
 
 export default function App() {
-  const [items] = useState(loadItems)
+  const [items, setItems] = useState(loadItems)
   const [view, setView] = useState('all')
   const [query, setQuery] = useState('')
-  const [selectedId, setSelectedId] = useState(items[0]?.id)
+  const [selectedId, setSelectedId] = useState(() => loadItems()[0]?.id || null)
   const [revealed, setRevealed] = useState(false)
-  const [copied, setCopied] = useState(false)
-  const copyTimer = useRef(null)
+  const [toast, setToast] = useState('')
+  const [mode, setMode] = useState('view') // view | create | edit
+  const [draft, setDraft] = useState(null)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const toastTimer = useRef(null)
+
+  useEffect(() => {
+    saveItems(items)
+  }, [items])
 
   const visibleItems = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -29,17 +43,31 @@ export default function App() {
       const matchesQuery =
         !q ||
         item.title.toLowerCase().includes(q) ||
-        item.subtitle.toLowerCase().includes(q)
+        (item.subtitle || '').toLowerCase().includes(q)
       return matchesView && matchesQuery
     })
   }, [items, view, query])
 
-  const selected = visibleItems.find((item) => item.id === selectedId) || visibleItems[0] || null
+  const selected =
+    visibleItems.find((item) => item.id === selectedId) ||
+    visibleItems[0] ||
+    null
+
   const viewTitle =
     view === 'all' ? 'Todos los elementos' : view === 'favorites' ? 'Favoritos' : view
 
-  useEffect(() => setRevealed(false), [selected?.id])
-  useEffect(() => () => clearTimeout(copyTimer.current), [])
+  useEffect(() => {
+    setRevealed(false)
+    setConfirmDelete(false)
+  }, [selected?.id])
+
+  useEffect(() => () => clearTimeout(toastTimer.current), [])
+
+  function showToast(message) {
+    setToast(message)
+    clearTimeout(toastTimer.current)
+    toastTimer.current = setTimeout(() => setToast(''), 1500)
+  }
 
   async function handleCopy(value) {
     try {
@@ -47,9 +75,61 @@ export default function App() {
     } catch {
       // En contexto sin permiso de portapapeles se mantiene el feedback visual.
     }
-    setCopied(true)
-    clearTimeout(copyTimer.current)
-    copyTimer.current = setTimeout(() => setCopied(false), 1500)
+    showToast('Copiado')
+  }
+
+  function openCreate() {
+    const defaultCategory = CATEGORIES.includes(view) ? view : 'Inicios de sesión'
+    setDraft(emptyForm(defaultCategory))
+    setMode('create')
+    setConfirmDelete(false)
+  }
+
+  function openEdit() {
+    if (!selected) return
+    setDraft(formFromItem(selected))
+    setMode('edit')
+    setConfirmDelete(false)
+  }
+
+  function cancelForm() {
+    setMode('view')
+    setDraft(null)
+  }
+
+  function handleSave(form) {
+    if (mode === 'create') {
+      const item = buildItemFromForm(form)
+      setItems((prev) => [item, ...prev])
+      setSelectedId(item.id)
+      setView(item.category)
+      setMode('view')
+      setDraft(null)
+      showToast('Elemento guardado')
+      return
+    }
+    if (mode === 'edit' && selected) {
+      const updated = buildItemFromForm(form, selected)
+      setItems((prev) => prev.map((it) => (it.id === selected.id ? updated : it)))
+      setSelectedId(updated.id)
+      setView(updated.category)
+      setMode('view')
+      setDraft(null)
+      showToast('Elemento guardado')
+    }
+  }
+
+  function handleDelete() {
+    if (!selected) return
+    const id = selected.id
+    const index = visibleItems.findIndex((it) => it.id === id)
+    const next = visibleItems[index + 1] || visibleItems[index - 1] || null
+    setItems((prev) => prev.filter((it) => it.id !== id))
+    setSelectedId(next?.id || null)
+    setConfirmDelete(false)
+    setMode('view')
+    setDraft(null)
+    showToast('Elemento eliminado')
   }
 
   return (
@@ -57,7 +137,12 @@ export default function App() {
       <Sidebar
         items={items}
         view={view}
-        onViewChange={setView}
+        onViewChange={(next) => {
+          setView(next)
+          setMode('view')
+          setDraft(null)
+          setConfirmDelete(false)
+        }}
         query={query}
         onQueryChange={setQuery}
       />
@@ -65,17 +150,33 @@ export default function App() {
         title={viewTitle}
         items={visibleItems}
         selectedId={selected?.id}
-        onSelect={setSelectedId}
+        onSelect={(id) => {
+          setSelectedId(id)
+          setMode('view')
+          setDraft(null)
+          setConfirmDelete(false)
+        }}
+        onNew={openCreate}
       />
       <ItemDetail
         item={selected}
+        mode={mode}
+        draft={draft}
         revealed={revealed}
+        confirmDelete={confirmDelete}
         onToggleReveal={() => setRevealed((v) => !v)}
         onCopy={handleCopy}
+        onEdit={openEdit}
+        onDeleteAsk={() => setConfirmDelete(true)}
+        onDeleteCancel={() => setConfirmDelete(false)}
+        onDeleteConfirm={handleDelete}
+        onDraftChange={setDraft}
+        onSave={handleSave}
+        onCancel={cancelForm}
       />
-      {copied && (
+      {toast && (
         <div className="toast" role="status">
-          Copiado
+          {toast}
         </div>
       )}
     </div>
@@ -154,7 +255,7 @@ function NavButton({ icon, label, count, active, onClick }) {
   )
 }
 
-function ItemList({ title, items, selectedId, onSelect }) {
+function ItemList({ title, items, selectedId, onSelect, onNew }) {
   return (
     <section className="item-list" aria-label="Elementos">
       <header className="list-header">
@@ -162,7 +263,7 @@ function ItemList({ title, items, selectedId, onSelect }) {
           <h2>{title}</h2>
           <span className="list-count">{items.length} elementos</span>
         </div>
-        <button className="btn btn-primary" type="button">
+        <button className="btn btn-primary" type="button" onClick={onNew}>
           <Icon name="plus" size={15} />
           <span>Nuevo elemento</span>
         </button>
@@ -195,7 +296,36 @@ function ItemList({ title, items, selectedId, onSelect }) {
   )
 }
 
-function ItemDetail({ item, revealed, onToggleReveal, onCopy }) {
+function ItemDetail({
+  item,
+  mode,
+  draft,
+  revealed,
+  confirmDelete,
+  onToggleReveal,
+  onCopy,
+  onEdit,
+  onDeleteAsk,
+  onDeleteCancel,
+  onDeleteConfirm,
+  onDraftChange,
+  onSave,
+  onCancel,
+}) {
+  const isForm = mode === 'create' || mode === 'edit'
+
+  if (isForm && draft) {
+    return (
+      <ItemForm
+        mode={mode}
+        draft={draft}
+        onChange={onDraftChange}
+        onSave={onSave}
+        onCancel={onCancel}
+      />
+    )
+  }
+
   if (!item) {
     return (
       <main className="detail detail-empty">
@@ -214,11 +344,34 @@ function ItemDetail({ item, revealed, onToggleReveal, onCopy }) {
           <h1>{item.title}</h1>
           <p>{item.subtitle}</p>
         </div>
-        <button className="btn btn-ghost" type="button">
-          <Icon name="edit" size={15} />
-          <span>Editar</span>
-        </button>
+        <div className="detail-actions">
+          <button className="btn btn-ghost" type="button" onClick={onEdit}>
+            <Icon name="edit" size={15} />
+            <span>Editar</span>
+          </button>
+          <button className="btn btn-danger" type="button" onClick={onDeleteAsk}>
+            <Icon name="trash" size={15} />
+            <span>Eliminar</span>
+          </button>
+        </div>
       </header>
+
+      {confirmDelete && (
+        <div className="confirm-box" role="alert">
+          <div>
+            <strong>¿Eliminar este elemento?</strong>
+            <p>Esta acción no se puede deshacer.</p>
+          </div>
+          <div className="confirm-actions">
+            <button className="btn btn-ghost" type="button" onClick={onDeleteCancel}>
+              Cancelar
+            </button>
+            <button className="btn btn-danger-solid" type="button" onClick={onDeleteConfirm}>
+              Eliminar
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="detail-body">
         <h3 className="section-title">Campos</h3>
@@ -252,5 +405,138 @@ function ItemDetail({ item, revealed, onToggleReveal, onCopy }) {
         </div>
       </div>
     </main>
+  )
+}
+
+function ItemForm({ mode, draft, onChange, onSave, onCancel }) {
+  const [showPassword, setShowPassword] = useState(false)
+  const [error, setError] = useState('')
+
+  function setField(name, value) {
+    setError('')
+    onChange({ ...draft, [name]: value })
+  }
+
+  function submit(e) {
+    e.preventDefault()
+    if (!draft.title.trim()) {
+      setError('El título es obligatorio.')
+      return
+    }
+    onSave(draft)
+  }
+
+  return (
+    <main className="detail">
+      <header className="detail-header form-header">
+        <div className="detail-title">
+          <p className="form-kicker">{mode === 'create' ? 'Nuevo elemento' : 'Editar elemento'}</p>
+          <h1>{mode === 'create' ? 'Crear elemento' : 'Editar elemento'}</h1>
+          <p>Completa los datos ficticios del elemento.</p>
+        </div>
+      </header>
+
+      <form className="detail-body form-body" onSubmit={submit}>
+        <div className="form-card">
+          <FormField label="Título" required>
+            <input
+              className="input"
+              type="text"
+              value={draft.title}
+              onChange={(e) => setField('title', e.target.value)}
+              placeholder="Nombre del elemento"
+              autoFocus
+            />
+          </FormField>
+
+          <FormField label="Usuario">
+            <input
+              className="input"
+              type="text"
+              value={draft.username}
+              onChange={(e) => setField('username', e.target.value)}
+              placeholder="usuario@demo.test"
+            />
+          </FormField>
+
+          <FormField label="Contraseña">
+            <div className="input-with-action">
+              <input
+                className="input"
+                type={showPassword ? 'text' : 'password'}
+                value={draft.password}
+                onChange={(e) => setField('password', e.target.value)}
+                placeholder="Contraseña ficticia"
+              />
+              <button
+                className="btn-text input-action"
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+              >
+                <Icon name={showPassword ? 'eyeOff' : 'eye'} size={14} />
+                <span>{showPassword ? 'Ocultar' : 'Mostrar'}</span>
+              </button>
+            </div>
+          </FormField>
+
+          <FormField label="Sitio web">
+            <input
+              className="input"
+              type="text"
+              value={draft.website}
+              onChange={(e) => setField('website', e.target.value)}
+              placeholder="ejemplo.com"
+            />
+          </FormField>
+
+          <FormField label="Categoría">
+            <select
+              className="input"
+              value={draft.category}
+              onChange={(e) => setField('category', e.target.value)}
+            >
+              {CATEGORIES.map((category) => (
+                <option key={category} value={category}>
+                  {category}
+                </option>
+              ))}
+            </select>
+          </FormField>
+
+          <FormField label="Notas">
+            <textarea
+              className="input input-textarea"
+              value={draft.notes}
+              onChange={(e) => setField('notes', e.target.value)}
+              placeholder="Notas ficticias (opcional)"
+              rows={4}
+            />
+          </FormField>
+        </div>
+
+        {error && <p className="form-error">{error}</p>}
+
+        <div className="form-actions">
+          <button className="btn btn-ghost" type="button" onClick={onCancel}>
+            Cancelar
+          </button>
+          <button className="btn btn-primary" type="submit">
+            Guardar
+          </button>
+        </div>
+      </form>
+    </main>
+  )
+}
+
+function FormField({ label, required, children }) {
+  return (
+    <label className="form-field">
+      <span className="field-label">
+        {label}
+        {required ? ' *' : ''}
+      </span>
+      {children}
+    </label>
   )
 }

@@ -79,11 +79,111 @@ export function loadItems() {
     const stored = localStorage.getItem(STORAGE_KEY)
     if (stored) {
       const parsed = JSON.parse(stored)
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed
+      if (Array.isArray(parsed)) return parsed
     }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(SAMPLE_ITEMS))
   } catch {
     // Si localStorage no está disponible, se usa el dataset de ejemplo en memoria.
   }
   return SAMPLE_ITEMS
+}
+
+export function saveItems(items) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(items))
+  } catch {
+    // Sin persistencia disponible: se mantiene el estado en memoria.
+  }
+}
+
+export function createId() {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID()
+  return `item-${Date.now()}-${Math.random().toString(16).slice(2)}`
+}
+
+const COLORS = ['#4b5563', '#2563eb', '#0f766e', '#7c3aed', '#b45309', '#b91c1c', '#475569']
+
+function pickColor(seed) {
+  let hash = 0
+  for (let i = 0; i < seed.length; i += 1) hash = (hash + seed.charCodeAt(i)) % COLORS.length
+  return COLORS[hash]
+}
+
+export function makeIcon(title) {
+  const clean = (title || '').trim()
+  if (!clean) return '•'
+  const parts = clean.split(/\s+/).filter(Boolean)
+  if (parts.length === 1) {
+    const word = parts[0]
+    if (/^[^a-zA-Z0-9]/.test(word)) return word.slice(0, 1).toUpperCase()
+    return word.slice(0, 2).toUpperCase()
+  }
+  return (parts[0][0] + parts[1][0]).toUpperCase()
+}
+
+export function emptyForm(defaultCategory = 'Inicios de sesión') {
+  return {
+    title: '',
+    username: '',
+    password: '',
+    website: '',
+    notes: '',
+    category: defaultCategory,
+  }
+}
+
+export function formFromItem(item) {
+  const get = (label) => item.fields.find((f) => f.label === label)?.value || ''
+  const username =
+    get('Usuario') || get('Correo') || get('Correo electrónico') || get('Titular') || ''
+  const password = get('Contraseña')
+  const website = get('Sitio web')
+  const notes = get('Nota') || get('Contenido') || get('Notas') || ''
+  return {
+    title: item.title || '',
+    username,
+    password,
+    website,
+    notes,
+    category: item.category || 'Inicios de sesión',
+  }
+}
+
+export function buildItemFromForm(form, existing) {
+  const title = form.title.trim()
+  const username = form.username.trim()
+  const password = form.password.trim()
+  const website = form.website.trim()
+  const notes = form.notes.trim()
+  const category = form.category || 'Inicios de sesión'
+
+  const subtitle = username || website || category
+  const icon = makeIcon(title)
+  const color = existing?.color || pickColor(title || category)
+
+  let fields
+  if (category === 'Notas seguras') {
+    fields = [
+      { label: 'Contenido', value: notes || 'Nota ficticia sin contenido.', multiline: true },
+      { label: 'Categoría', value: category },
+    ]
+  } else {
+    fields = [
+      { label: 'Usuario', value: username || '—' },
+      { label: 'Contraseña', value: password || '—', secret: true },
+      { label: 'Sitio web', value: website || '—' },
+    ]
+    if (notes) fields.push({ label: 'Nota', value: notes, multiline: true })
+  }
+
+  return {
+    id: existing?.id || createId(),
+    title: title || 'Sin título',
+    subtitle,
+    category,
+    favorite: existing?.favorite || false,
+    icon,
+    color,
+    fields,
+  }
 }

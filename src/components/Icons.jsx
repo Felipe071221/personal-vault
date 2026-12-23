@@ -84,6 +84,11 @@ export function Icon({ name, size = 16 }) {
       </>
     ),
     edit: <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4 11.5-11.5Z" />,
+    trash: (
+      <>
+        <path d="M3 6h18M8 6V4h8v2M7 6l1 14h8l1-14M10 11v5M14 11v5" />
+      </>
+    ),
     chevron: <path d="m7 10 5 5 5-5" />,
   }
   return <svg {...props}>{paths[name]}</svg>
