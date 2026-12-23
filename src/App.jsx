@@ -66,7 +66,7 @@ export default function App() {
   function showToast(message) {
     setToast(message)
     clearTimeout(toastTimer.current)
-    toastTimer.current = setTimeout(() => setToast(''), 1500)
+    toastTimer.current = setTimeout(() => setToast(''), 2000)
   }
 
   async function handleCopy(value) {
@@ -411,10 +411,69 @@ function ItemDetail({
 function ItemForm({ mode, draft, onChange, onSave, onCancel }) {
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
+  const [genLength, setGenLength] = useState(16)
+  const [genOptions, setGenOptions] = useState({
+    uppercase: true,
+    lowercase: true,
+    numbers: true,
+    symbols: true,
+  })
+  const [genError, setGenError] = useState('')
 
   function setField(name, value) {
     setError('')
     onChange({ ...draft, [name]: value })
+  }
+
+  function setOption(name) {
+    setGenError('')
+    setGenOptions((prev) => ({ ...prev, [name]: !prev[name] }))
+  }
+
+  function generatePassword() {
+    const pools = {
+      uppercase: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+      lowercase: 'abcdefghijklmnopqrstuvwxyz',
+      numbers: '0123456789',
+      symbols: '!@#$%&*?-_=+',
+    }
+    const selected = Object.entries(genOptions).filter(([, on]) => on)
+    if (selected.length === 0) {
+      setGenError('Selecciona al menos una opción.')
+      return
+    }
+
+    const length = Math.min(32, Math.max(8, Number(genLength) || 16))
+    const allChars = selected.map(([key]) => pools[key]).join('')
+    const result = []
+
+    function randomIndex(max) {
+      if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+        const arr = new Uint32Array(1)
+        crypto.getRandomValues(arr)
+        return arr[0] % max
+      }
+      return Math.floor(Math.random() * max)
+    }
+
+    // Garantiza al menos un carácter por tipo seleccionado.
+    selected.forEach(([key]) => {
+      const pool = pools[key]
+      result.push(pool[randomIndex(pool.length)])
+    })
+    for (let i = result.length; i < length; i += 1) {
+      result.push(allChars[randomIndex(allChars.length)])
+    }
+    // Mezcla (Fisher-Yates).
+    for (let i = result.length - 1; i > 0; i -= 1) {
+      const j = randomIndex(i + 1)
+      ;[result[i], result[j]] = [result[j], result[i]]
+    }
+
+    setGenError('')
+    setError('')
+    setShowPassword(true)
+    onChange({ ...draft, password: result.join('') })
   }
 
   function submit(e) {
@@ -476,6 +535,67 @@ function ItemForm({ mode, draft, onChange, onSave, onCancel }) {
                 <Icon name={showPassword ? 'eyeOff' : 'eye'} size={14} />
                 <span>{showPassword ? 'Ocultar' : 'Mostrar'}</span>
               </button>
+            </div>
+
+            <div className="password-generator">
+              <div className="generator-top">
+                <button className="btn btn-ghost" type="button" onClick={generatePassword}>
+                  Generar contraseña
+                </button>
+                <span className="generator-hint">Demostración (no real)</span>
+              </div>
+
+              <div className="generator-length">
+                <label className="generator-length-label" htmlFor="pw-length">
+                  Longitud
+                </label>
+                <input
+                  id="pw-length"
+                  className="range"
+                  type="range"
+                  min="8"
+                  max="32"
+                  value={genLength}
+                  onChange={(e) => setGenLength(Number(e.target.value))}
+                />
+                <span className="generator-length-value">{genLength}</span>
+              </div>
+
+              <div className="generator-options">
+                <label className="check-option">
+                  <input
+                    type="checkbox"
+                    checked={genOptions.uppercase}
+                    onChange={() => setOption('uppercase')}
+                  />
+                  <span>Mayúsculas</span>
+                </label>
+                <label className="check-option">
+                  <input
+                    type="checkbox"
+                    checked={genOptions.lowercase}
+                    onChange={() => setOption('lowercase')}
+                  />
+                  <span>Minúsculas</span>
+                </label>
+                <label className="check-option">
+                  <input
+                    type="checkbox"
+                    checked={genOptions.numbers}
+                    onChange={() => setOption('numbers')}
+                  />
+                  <span>Números</span>
+                </label>
+                <label className="check-option">
+                  <input
+                    type="checkbox"
+                    checked={genOptions.symbols}
+                    onChange={() => setOption('symbols')}
+                  />
+                  <span>Símbolos</span>
+                </label>
+              </div>
+              {genError && <p className="form-error generator-error">{genError}</p>}
             </div>
           </FormField>
 

@@ -661,3 +661,78 @@ select.input {
     align-items: flex-start;
   }
 }
+
+/* Password generator */
+.password-generator {
+  margin-top: 10px;
+  padding: 12px;
+  background: #1a1e26;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.generator-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.generator-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.generator-length {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.generator-length-label {
+  font-size: 12px;
+  color: #c2cad6;
+  min-width: 56px;
+}
+
+.range {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.generator-length-value {
+  min-width: 28px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.generator-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+}
+
+.check-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #d5dbe5;
+  cursor: pointer;
+}
+
+.check-option input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.generator-error {
+  margin-top: 10px;
+}
