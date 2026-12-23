@@ -74,12 +74,20 @@ export const SAMPLE_ITEMS = [
   },
 ]
 
+function normalizeItem(item) {
+  if (!item || typeof item !== 'object') return null
+  const category = CATEGORIES.includes(item.category) ? item.category : 'Inicios de sesión'
+  return { ...item, category }
+}
+
 export function loadItems() {
   try {
     const stored = localStorage.getItem(STORAGE_KEY)
     if (stored) {
       const parsed = JSON.parse(stored)
-      if (Array.isArray(parsed)) return parsed
+      if (Array.isArray(parsed)) {
+        return parsed.map(normalizeItem).filter(Boolean)
+      }
     }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(SAMPLE_ITEMS))
   } catch {
