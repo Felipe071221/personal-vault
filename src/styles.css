@@ -736,3 +736,22 @@ select.input {
 .generator-error {
   margin-top: 10px;
 }
+
+/* Favorite */
+.btn-favorite.active {
+  color: #f0b429;
+  border-color: rgba(240, 180, 41, 0.35);
+  background: rgba(240, 180, 41, 0.08);
+}
+
+.btn-favorite.active svg {
+  fill: currentColor;
+}
+
+.btn-favorite:hover {
+  color: #f6c85f;
+}
+
+.favorite-check {
+  padding: 10px 2px 2px;
+}

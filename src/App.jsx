@@ -40,10 +40,23 @@ export default function App() {
       const matchesView =
         view === 'all' ||
         (view === 'favorites' ? item.favorite : item.category === view)
-      const matchesQuery =
-        !q ||
-        item.title.toLowerCase().includes(q) ||
-        (item.subtitle || '').toLowerCase().includes(q)
+
+      let matchesQuery = true
+      if (q) {
+        const haystack = [
+          item.title,
+          item.subtitle,
+          item.category,
+          ...(item.fields || [])
+            .filter((f) => !f.secret)
+            .map((f) => f.value),
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+        matchesQuery = haystack.includes(q)
+      }
+
       return matchesView && matchesQuery
     })
   }, [items, view, query])
@@ -132,6 +145,12 @@ export default function App() {
     showToast('Elemento eliminado')
   }
 
+  function toggleFavorite(id) {
+    setItems((prev) =>
+      prev.map((it) => (it.id === id ? { ...it, favorite: !it.favorite } : it)),
+    )
+  }
+
   return (
     <div className="app">
       <Sidebar
@@ -173,6 +192,7 @@ export default function App() {
         onDraftChange={setDraft}
         onSave={handleSave}
         onCancel={cancelForm}
+        onToggleFavorite={toggleFavorite}
       />
       {toast && (
         <div className="toast" role="status">
@@ -311,6 +331,7 @@ function ItemDetail({
   onDraftChange,
   onSave,
   onCancel,
+  onToggleFavorite,
 }) {
   const isForm = mode === 'create' || mode === 'edit'
 
@@ -345,6 +366,17 @@ function ItemDetail({
           <p>{item.subtitle}</p>
         </div>
         <div className="detail-actions">
+          <button
+            className={`btn btn-ghost btn-favorite ${item.favorite ? 'active' : ''}`}
+            type="button"
+            onClick={() => onToggleFavorite(item.id)}
+            aria-pressed={item.favorite}
+            aria-label={item.favorite ? 'Quitar de favoritos' : 'Marcar como favorito'}
+            title={item.favorite ? 'Quitar de favoritos' : 'Marcar como favorito'}
+          >
+            <Icon name="star" size={15} />
+            <span>{item.favorite ? 'Favorito' : 'Marcar favorito'}</span>
+          </button>
           <button className="btn btn-ghost" type="button" onClick={onEdit}>
             <Icon name="edit" size={15} />
             <span>Editar</span>
@@ -622,6 +654,18 @@ function ItemForm({ mode, draft, onChange, onSave, onCancel }) {
               ))}
             </select>
           </FormField>
+
+          <div className="form-field">
+            <span className="field-label">Favorito</span>
+            <label className="check-option favorite-check">
+              <input
+                type="checkbox"
+                checked={!!draft.favorite}
+                onChange={(e) => setField('favorite', e.target.checked)}
+              />
+              <span>Marcar como favorito</span>
+            </label>
+          </div>
 
           <FormField label="Notas">
             <textarea

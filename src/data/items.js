@@ -77,7 +77,7 @@ export const SAMPLE_ITEMS = [
 function normalizeItem(item) {
   if (!item || typeof item !== 'object') return null
   const category = CATEGORIES.includes(item.category) ? item.category : 'Inicios de sesión'
-  return { ...item, category }
+  return { ...item, category, favorite: !!item.favorite }
 }
 
 export function loadItems() {
@@ -137,6 +137,7 @@ export function emptyForm(defaultCategory = 'Inicios de sesión') {
     website: '',
     notes: '',
     category: defaultCategory,
+    favorite: false,
   }
 }
 
@@ -154,6 +155,7 @@ export function formFromItem(item) {
     website,
     notes,
     category: item.category || 'Inicios de sesión',
+    favorite: !!item.favorite,
   }
 }
 
@@ -164,6 +166,7 @@ export function buildItemFromForm(form, existing) {
   const website = form.website.trim()
   const notes = form.notes.trim()
   const category = form.category || 'Inicios de sesión'
+  const favorite = !!form.favorite
 
   const subtitle = username || website || category
   const icon = makeIcon(title)
@@ -189,7 +192,7 @@ export function buildItemFromForm(form, existing) {
     title: title || 'Sin título',
     subtitle,
     category,
-    favorite: existing?.favorite || false,
+    favorite,
     icon,
     color,
     fields,
